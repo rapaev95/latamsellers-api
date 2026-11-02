@@ -845,6 +845,18 @@ def compute_pnl(
     )
 
 
+def _cash_floor(proj_meta: dict, period_end: date) -> date | None:
+    """balance_date проекта, если задан opening_balance и дата ≤ period_end."""
+    ob = proj_meta.get("opening_balance")
+    if ob is None or str(ob).strip() == "":
+        return None
+    try:
+        bd = datetime.strptime((proj_meta.get("balance_date") or "").strip()[:10], "%Y-%m-%d").date()
+    except (ValueError, TypeError):
+        return None
+    return bd if bd <= period_end else None
+
+
 def compute_cashflow(project: str, period: tuple[date, date]) -> CashFlowReport:
     """УПРОЩЁННАЯ модель ДДС (по продажам, не по зачислениям).
 
@@ -864,6 +876,17 @@ def compute_cashflow(project: str, period: tuple[date, date]) -> CashFlowReport:
     """
     proj_meta = get_project_meta(project)
     period_start, period_end = period
+
+    # Заданный остаток на balance_date уже содержит всё движение до этой даты:
+    # касса = opening + потоки с balance_date. Без нижней границы ниже
+    # («всё до period_end») остаток складывался бы со всей историей проекта.
+    cash_floor = _cash_floor(proj_meta, period_end)
+    if cash_floor and cash_floor > period_start:
+        period_start = cash_floor
+        period = (period_start, period_end)
+
+    def _out(d: date) -> bool:
+        return d > period_end or (cash_floor is not None and d < cash_floor)
 
     # 1. Operating profit за период (из ОПиУ — vendas_ml.xlsx + расходы)
     pnl = compute_pnl(project, period)
@@ -885,7 +908,7 @@ def compute_cashflow(project: str, period: tuple[date, date]) -> CashFlowReport:
                 inv_date = _dt.strptime(ds, "%Y-%m-%d").date()
             except (ValueError, TypeError):
                 continue
-        if inv_date <= period_end:
+        if not _out(inv_date):
             usdt_total_brl += float(inv.get("brl", 0) or 0)
 
     # 2b. Поступления от партнёра — факт, учитываем всё до period_end.
@@ -898,7 +921,7 @@ def compute_cashflow(project: str, period: tuple[date, date]) -> CashFlowReport:
             d_t = _dt.strptime(str(item.get("date", "")), "%Y-%m-%d").date()
         except (ValueError, TypeError):
             continue
-        if d_t > period_end:
+        if _out(d_t):
             continue
         v_brl = _entry_valor_brl(item)
         partner_total += v_brl
@@ -920,7 +943,7 @@ def compute_cashflow(project: str, period: tuple[date, date]) -> CashFlowReport:
             d_t = _dt.strptime(str(item.get("date", "")), "%Y-%m-%d").date()
         except (ValueError, TypeError):
             continue
-        if d_t > period_end:
+        if _out(d_t):
             continue
         v_brl = _entry_valor_brl(item)
         partner_total += v_brl  # в inflows_partner (финансирование от «партнёра по займу»)
@@ -944,7 +967,7 @@ def compute_cashflow(project: str, period: tuple[date, date]) -> CashFlowReport:
             d_t = _dt.strptime(str(item.get("date", "")), "%Y-%m-%d").date()
         except (ValueError, TypeError):
             continue
-        if d_t > period_end:
+        if _out(d_t):
             continue
         v = abs(_entry_valor_brl(item))
         other_expenses_total += v
@@ -966,7 +989,7 @@ def compute_cashflow(project: str, period: tuple[date, date]) -> CashFlowReport:
             d_t = _dt.strptime(str(item.get("date", "")), "%Y-%m-%d").date()
         except (ValueError, TypeError):
             continue
-        if d_t > period_end:
+        if _out(d_t):
             continue
         v = abs(_entry_valor_brl(item))
         other_expenses_total += v
@@ -997,7 +1020,7 @@ def compute_cashflow(project: str, period: tuple[date, date]) -> CashFlowReport:
             td = _pd.to_datetime(ds, dayfirst=True).date()
         except Exception:
             continue
-        if td > period_end:
+        if _out(td):
             continue
         try:
             val = abs(float(tx.get("Valor", 0) or 0))
@@ -1024,7 +1047,7 @@ def compute_cashflow(project: str, period: tuple[date, date]) -> CashFlowReport:
             td = _pd.to_datetime(ds, dayfirst=True).date()
         except Exception:
             continue
-        if td > period_end:
+        if _out(td):
             continue
         try:
             val = abs(float(tx.get("Valor", 0) or 0))
@@ -1040,7 +1063,7 @@ def compute_cashflow(project: str, period: tuple[date, date]) -> CashFlowReport:
             tx_date = _dt.strptime(str(item.get("date", "")), "%Y-%m-%d").date()
         except (ValueError, TypeError):
             continue
-        if tx_date > period_end:
+        if _out(tx_date):
             continue
         val = abs(_entry_valor_brl(item))
         supplier_total += val
