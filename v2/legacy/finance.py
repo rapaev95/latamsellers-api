@@ -580,18 +580,21 @@ def compute_pnl(
     # RBT12 = сумма bruto за 12 мес. перед текущим (LC 123/2006).
     proj_meta_for_tax = get_project_meta(project) or {}
     rbt12 = 0.0
+    rbt12_declared = False
     try:
         # RBT12 по CNPJ: суммируем bruto всех проектов одной компании
-        from .reports import get_company_monthly_bruto, rolling_rbt12, declared_rbt12_monthly
+        from .reports import get_company_monthly_bruto, rolling_rbt12, declared_rbt12_monthly, rbt12_fully_declared
         from .config import load_projects as _lp
         _all = _lp() or {}
         bruto_by_month = dict(get_company_monthly_bruto(project, _all) or {})
         # Задекларированная выручка CNPJ (PGDAS-D, товары + услуги) точнее
         # суммы продаж ML: в ней есть услуги, которых нет в vendas. Месяцы без
         # декларации остаются по vendas.
-        bruto_by_month.update(declared_rbt12_monthly(project, _all))
+        declared = declared_rbt12_monthly(project, _all)
+        bruto_by_month.update(declared)
         cur_mk = f"{period_end.year:04d}-{period_end.month:02d}"
         rbt12 = rolling_rbt12(bruto_by_month, cur_mk)
+        rbt12_declared = rbt12_fully_declared(declared, cur_mk)
     except Exception:
         pass
 
@@ -609,6 +612,7 @@ def compute_pnl(
         revenue_gross if revenue_gross > 0 else 0.0,
         rbt12,
         has_1yr_bank_data=bool(has_1yr_bank_data),
+        rbt12_declared=rbt12_declared,
     )
     das_val = das_info["das_brl"]
 

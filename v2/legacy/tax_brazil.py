@@ -206,6 +206,7 @@ def compute_das(
     bruto_month: float,
     rbt12: float,
     has_1yr_bank_data: bool = False,
+    rbt12_declared: bool = False,
 ) -> dict[str, Any]:
     """Single DAS entry point.
 
@@ -265,7 +266,8 @@ def compute_das(
     # может быть ЗАНИЖЕНА (реальный RBT12 больше → faixa выше). Мы всё равно
     # считаем прогрессивно (это выше чем faixa 1 nominal), но возвращаем flag
     # для UI-warning'а.
-    rbt12_reliable = ml_only or has_1yr_bank_data
+    # rbt12_declared: все 12 месяцев RBT12 взяты из деклараций PGDAS-D.
+    rbt12_reliable = ml_only or has_1yr_bank_data or rbt12_declared
 
     # ── (2) Simples Nacional ─────────────────────────────────────────────
     if regime == "simples_nacional" or regime == "":

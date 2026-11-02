@@ -5758,6 +5758,20 @@ def declared_rbt12_monthly(project: str, all_projects: dict) -> dict[str, float]
     return {}
 
 
+def rbt12_fully_declared(declared: dict[str, float], target_mk: str) -> bool:
+    """Все 12 месяцев перед target_mk есть в декларациях PGDAS-D."""
+    if not declared or len(target_mk or "") < 7:
+        return False
+    y, m = int(target_mk[:4]), int(target_mk[5:7])
+    for _ in range(12):
+        m -= 1
+        if m == 0:
+            m, y = 12, y - 1
+        if f"{y:04d}-{m:02d}" not in declared:
+            return False
+    return True
+
+
 def rolling_rbt12(bruto_by_month: dict[str, float], target_mk: str) -> float:
     """Сумма bruto за 12 месяцев ПЕРЕД target_mk (не включая сам target_mk).
 
@@ -6070,7 +6084,8 @@ def _build_monthly_pnl_matrix_impl(project: str) -> dict:
         _compute_retirada_cost = None
     # Company-wide bruto для RBT12 (суммируем все сиблинги same company_cnpj)
     _company_bruto_by_month = get_company_monthly_bruto(project, _all_projects)
-    _company_bruto_by_month = {**_company_bruto_by_month, **declared_rbt12_monthly(project, _all_projects)}
+    _declared = declared_rbt12_monthly(project, _all_projects)
+    _company_bruto_by_month = {**_company_bruto_by_month, **_declared}
     for mk in months:
         y, mo = int(mk[:4]), int(mk[5:7])
         last_day = calendar.monthrange(y, mo)[1]
@@ -6105,7 +6120,8 @@ def _build_monthly_pnl_matrix_impl(project: str) -> dict:
         # bruto всех проектов с тем же company_cnpj) — именно так работает
         # Simples Nacional: одна компания → общий faixa.
         _rbt12 = rolling_rbt12(_company_bruto_by_month, mk)
-        _das_info = compute_das(proj_meta, rev_gross.get(mk, 0.0), _rbt12)
+        _das_info = compute_das(proj_meta, rev_gross.get(mk, 0.0), _rbt12,
+                                rbt12_declared=rbt12_fully_declared(_declared, mk))
         das_by_month[mk] = _das_info["das_brl"]
         das_info_by_month[mk] = _das_info
         # Aluguel — приоритет: project.aluguel_mensal + launch_date, иначе fallback.
