@@ -582,9 +582,14 @@ def compute_pnl(
     rbt12 = 0.0
     try:
         # RBT12 по CNPJ: суммируем bruto всех проектов одной компании
-        from .reports import get_company_monthly_bruto, rolling_rbt12
+        from .reports import get_company_monthly_bruto, rolling_rbt12, declared_rbt12_monthly
         from .config import load_projects as _lp
-        bruto_by_month = get_company_monthly_bruto(project, _lp() or {}) or {}
+        _all = _lp() or {}
+        bruto_by_month = dict(get_company_monthly_bruto(project, _all) or {})
+        # Задекларированная выручка CNPJ (PGDAS-D, товары + услуги) точнее
+        # суммы продаж ML: в ней есть услуги, которых нет в vendas. Месяцы без
+        # декларации остаются по vendas.
+        bruto_by_month.update(declared_rbt12_monthly(project, _all))
         cur_mk = f"{period_end.year:04d}-{period_end.month:02d}"
         rbt12 = rolling_rbt12(bruto_by_month, cur_mk)
     except Exception:

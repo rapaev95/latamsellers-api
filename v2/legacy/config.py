@@ -213,6 +213,7 @@ _PROJECT_EDITABLE_KEYS = frozenset({
     "commission_brackets",           # list[{ceiling_brl, rate_pct}] — Estonia/LATAMSELLERS-style fixed table
     "commission_formula",            # {mode, simples_anexo, margin_pct, baseline_rbt12} — GANZA-style dynamic
     "services_opening",              # {cutoff_date, opening_balance_brl, ts_usd_in_stock, ...}
+    "rbt12_monthly",                 # {YYYY-MM: float} — валовая выручка CNPJ из деклараций PGDAS-D
     "das_apportionment",             # {trade_rate_pct, services_rate_pct}
 })
 

@@ -5740,6 +5740,24 @@ def get_company_monthly_bruto(project: str, all_projects: dict | None = None) ->
     return combined
 
 
+def declared_rbt12_monthly(project: str, all_projects: dict) -> dict[str, float]:
+    """Помесячная выручка CNPJ из деклараций PGDAS-D (`rbt12_monthly`).
+
+    Таблица одна на компанию и лежит в конфиге одного из её проектов (сейчас
+    ESTONIA, у которого company_cnpj не заполнен) — берём первую найденную у
+    проекта той же компании или без CNPJ.
+    """
+    cnpj = ((all_projects.get(project) or {}).get("company_cnpj") or "").strip()
+    for p in all_projects.values():
+        if not isinstance(p, dict) or not p.get("rbt12_monthly"):
+            continue
+        other = (p.get("company_cnpj") or "").strip()
+        if other and cnpj and other != cnpj:
+            continue
+        return {k: float(v or 0) for k, v in p["rbt12_monthly"].items()}
+    return {}
+
+
 def rolling_rbt12(bruto_by_month: dict[str, float], target_mk: str) -> float:
     """Сумма bruto за 12 месяцев ПЕРЕД target_mk (не включая сам target_mk).
 
@@ -6052,6 +6070,7 @@ def _build_monthly_pnl_matrix_impl(project: str) -> dict:
         _compute_retirada_cost = None
     # Company-wide bruto для RBT12 (суммируем все сиблинги same company_cnpj)
     _company_bruto_by_month = get_company_monthly_bruto(project, _all_projects)
+    _company_bruto_by_month = {**_company_bruto_by_month, **declared_rbt12_monthly(project, _all_projects)}
     for mk in months:
         y, mo = int(mk[:4]), int(mk[5:7])
         last_day = calendar.monthrange(y, mo)[1]
