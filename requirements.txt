@@ -13,3 +13,4 @@ playwright-stealth>=1.0.6
 PyPDF2>=3.0.0
 pdfplumber>=0.11.0
 msoffcrypto-tool>=5.4.0
+cryptography>=42.0.0

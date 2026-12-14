@@ -4,10 +4,10 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from typing import Literal, Optional
-from urllib.parse import unquote
 
 from fastapi import Depends, HTTPException, Query, Request, status
 
+from v2 import session as session_svc
 from v2.db import get_pool
 
 
@@ -41,33 +41,27 @@ async def current_user(
     request: Request,
     pool=Depends(get_pool),
 ) -> CurrentUser:
-    """Authenticate via the `ls_auth` cookie set by Next.js / shared with Streamlit.
+    """Authenticate via the `ls_auth` pass sealed by the Next.js site.
 
-    Cookie value is JSON `{id, email, name}` (httpOnly, sameSite=lax, host-only).
-    Validates user_id against `users` table — stale cookie → 401.
-    Returns role, tiers, blocked so callers can gate paywall / admin routes.
+    The pass carries only the user id and the session id (v2/session.py); the
+    session must be live in `auth_sessions`, so a forged, edited, signed-out or
+    old plain-JSON pass → 401. Name, role, tiers, blocked come from `users`.
     """
-    raw = request.cookies.get("ls_auth")
-    if not raw:
+    token = request.cookies.get("ls_auth")
+    if not token:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="no_cookie")
 
-    # Next.js (cookies API) URL-encodes the value; raw form may also work.
-    try:
-        payload = json.loads(raw)
-    except (ValueError, TypeError):
-        try:
-            payload = json.loads(unquote(raw))
-        except (ValueError, TypeError):
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="bad_cookie")
-
-    user_id = payload.get("id")
-    if not isinstance(user_id, int):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="no_user_id")
+    payload = session_svc.open_pass(token)
+    if payload is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="bad_session")
 
     if pool is None:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="no_db")
 
     async with pool.acquire() as conn:
+        user_id = await session_svc.session_user_id(conn, payload)
+        if user_id is None:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="no_session")
         row = await conn.fetchrow(
             "SELECT id, email, name, role, tiers, blocked FROM users WHERE id = $1",
             user_id,
