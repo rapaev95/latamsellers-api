@@ -1007,6 +1007,14 @@ async def _v2_startup() -> None:
     except Exception as err:  # noqa: BLE001
         _ml_log.exception("ml_scraper_chat init failed: %s", err)
 
+    # Everything below acts on live sellers — Telegram pushes, ML token
+    # refresh, price reverts. A local copy pointed at the production DB sets
+    # SCHEDULER_ENABLED=0 so it doesn't run them a second time; production
+    # leaves it unset.
+    if os.environ.get("SCHEDULER_ENABLED", "1") in ("0", "false", "False"):
+        _ml_log.warning("Scheduler disabled (SCHEDULER_ENABLED=0): no cron jobs, no boot kicks")
+        return
+
     # Start APScheduler for periodic token refresh.
     _ml_scheduler = AsyncIOScheduler()
     _ml_scheduler.add_job(
