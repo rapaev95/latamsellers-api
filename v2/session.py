@@ -55,7 +55,9 @@ def open_pass(token: str) -> Optional[dict]:
     if not isinstance(payload, dict):
         return None
     uid, sid, exp = payload.get("uid"), payload.get("sid"), payload.get("exp")
-    if not isinstance(uid, int) or not isinstance(sid, str) or not isinstance(exp, (int, float)):
+    # bool is an int subclass in Python: `true` must not pass as user 1
+    if isinstance(uid, bool) or not isinstance(uid, int) or not isinstance(sid, str) \
+            or isinstance(exp, bool) or not isinstance(exp, (int, float)):
         return None
     if exp < time.time() * 1000:
         return None

@@ -37,7 +37,6 @@ async def team_list_members(
     """List accepted members invited by current user. Optional ?project=NAME filter."""
     if pool is None:
         return {"members": [], "invitations": []}
-    await project_members_svc.ensure_schema(pool)
     members = await project_members_svc.list_members(pool, user.id, project_name=project)
     invitations = await project_members_svc.list_pending_invitations(pool, user.id)
     if project:
@@ -63,7 +62,6 @@ async def team_my_memberships(
     """Projects the current user has been added to (membership-as-collaborator)."""
     if pool is None:
         return {"memberships": []}
-    await project_members_svc.ensure_schema(pool)
     rows = await project_members_svc.list_my_memberships(pool, user.id)
     return {"memberships": rows, "total": len(rows)}
 
@@ -82,7 +80,6 @@ async def team_invite(
     """
     if pool is None:
         return {"error": "no_db"}
-    await project_members_svc.ensure_schema(pool)
 
     email = (body or {}).get("email")
     project_name = (body or {}).get("project_name")
@@ -170,7 +167,6 @@ async def team_invitation_lookup(
     Token itself is the credential — caller must already possess it."""
     if pool is None:
         return {"error": "no_db"}
-    await project_members_svc.ensure_schema(pool)
     inv = await project_members_svc.get_invitation_by_token(pool, token)
     if not inv:
         return {"error": "invitation_not_found"}
