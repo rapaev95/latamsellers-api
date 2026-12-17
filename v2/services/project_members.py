@@ -343,6 +343,26 @@ async def get_owner_for_project_via_membership(
     return row["owner_id"] if row else None
 
 
+async def resolve_primary_owner(pool: asyncpg.Pool, user_id: int) -> int:
+    """Whose data `user_id` works in for per-user data that isn't scoped by a
+    `project` parameter: the project owner if the user is a synced member of
+    any project, else the user's own id. One rule for the whole service —
+    finance (sku-mapping, rules, …) and the calculator (intro) resolve the
+    owner here.
+
+    Rationale: a collaborator with a membership in a single owner's project
+    should see that owner's data so what they're looking at is consistent.
+    For a user with memberships in multiple owners' projects, we use the
+    smallest owner id deterministically — multi-tenant collaborator setups
+    will need a more careful UX (e.g. an owner selector), but no such users
+    exist today. An unsynced member works in their own workspace.
+    """
+    memberships = await list_inherited_projects(pool, user_id)
+    synced = [m for m in memberships if m.get("owner_id") and m.get("synced", True)]
+    owner_ids = sorted({m["owner_id"] for m in synced})
+    return owner_ids[0] if owner_ids else user_id
+
+
 async def set_member_synced(
     pool: asyncpg.Pool, *, member_user_id: int, project_name: str, synced: bool,
 ) -> bool:

@@ -162,26 +162,18 @@ def _bind_user_id(user_id: int) -> None:
 
 async def _resolve_primary_owner(pool, caller: CurrentUser) -> int:
     """For global per-user endpoints (sku-mapping, rules) when there's no
-    `project` parameter: pick the project owner if the caller is a member of
-    any project, else the caller's own id.
-
-    Rationale: a collaborator with a membership in a single owner's project
-    should see that owner's sku catalog and bank rules so the data they're
-    looking at (vendas + classifications) is consistent. For a caller with
-    memberships in multiple owners' projects, we use the smallest owner id
-    deterministically — multi-tenant collaborator setups will need a more
-    careful UX (e.g. an owner selector), but no such users exist today.
+    `project` parameter: the project owner if the caller is a member of any
+    project, else the caller's own id. The rule itself lives in
+    `project_members.resolve_primary_owner`; finance falls back to the
+    caller's own id if the membership lookup hiccups.
     """
     if pool is None:
         return caller.id
     try:
         from v2.services import project_members as pm_svc
-        memberships = await pm_svc.list_inherited_projects(pool, caller.id)
+        return await pm_svc.resolve_primary_owner(pool, caller.id)
     except Exception:
         return caller.id
-    synced = [m for m in memberships if m.get("owner_id") and m.get("synced", True)]
-    owner_ids = sorted({m["owner_id"] for m in synced})
-    return owner_ids[0] if owner_ids else caller.id
 
 async def _resolve_effective_user_for_upload(
     pool, caller: CurrentUser, upload_id: int,

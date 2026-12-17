@@ -9,6 +9,7 @@ from fastapi import APIRouter
 from v2.routers import admin_users as admin_users_router
 from v2.routers import ads as ads_router
 from v2.routers import auth as auth_router
+from v2.routers import calc as calc_router
 from v2.routers import escalar as escalar_router
 from v2.routers import escalar_editor as escalar_editor_router
 from v2.routers import finance as finance_router
@@ -35,3 +36,4 @@ router.include_router(ml_oauth_router.router)
 # router.include_router(positions_router.router)
 router.include_router(team_router.router)
 router.include_router(mcp_router.router)
+router.include_router(calc_router.router)
