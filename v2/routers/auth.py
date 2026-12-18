@@ -28,8 +28,10 @@ async def me(
     effective_tiers: list[str] = list(user.tiers)
     memberships: list[dict] = []
     if pool is not None:
+        # No ensure_schema here: it runs once at startup (main.py). Per request
+        # it put 17 DDL statements — table locks included — in front of the
+        # call every protected page waits for.
         try:
-            await pm_svc.ensure_schema(pool)
             effective_tiers = await pm_svc.get_effective_tiers(pool, user.id)
             memberships = await pm_svc.list_my_memberships(pool, user.id)
         except Exception:
